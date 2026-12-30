@@ -33,8 +33,8 @@ async function parseLines(content) {
 			pdfParser.parseBuffer(buildPdf(content), 0);
 		});
 		const toPoints = ({ x, y, l }) => [x, y, l].map((v) => v * 16);
-		const [{ HLines, VLines }] = data.Pages;
-		return { HLines: HLines.map(toPoints), VLines: VLines.map(toPoints) };
+		const [{ HLines, VLines, Fills }] = data.Pages;
+		return { HLines: HLines.map(toPoints), VLines: VLines.map(toPoints), Fills };
 	} finally {
 		pdfParser.destroy();
 	}
@@ -86,5 +86,46 @@ describe("Lines of stroked paths", () => {
 			[200, 150, 50],
 			[100, 150, 50],
 		]);
+	});
+
+	it("should start at the corner of a removed tiny rectangle when a line follows it", async () => {
+		const closed = await parseLines("100 600 m 200 600 l 200 650 l h 300 600 5 5 re 400 600 l S");
+		assert.deepStrictEqual(closed.HLines, [
+			[100, 200, 100],
+			[300, 200, 100],
+		]);
+		assert.deepStrictEqual(closed.VLines, [[200, 150, 50]]);
+
+		const open = await parseLines("100 600 m 200 600 l 300 600 5 5 re 400 600 l S");
+		assert.deepStrictEqual(open.HLines, [
+			[100, 200, 100],
+			[300, 200, 100],
+		]);
+	});
+
+	it("should not close the path before a removed tiny rectangle", async () => {
+		const { HLines, VLines } = await parseLines("100 600 m 200 600 l 200 650 l 100 650 l 300 600 5 5 re h S");
+		assert.deepStrictEqual(HLines, [
+			[100, 200, 100],
+			[100, 150, 100],
+		]);
+		assert.deepStrictEqual(VLines, [[200, 150, 50]]);
+	});
+
+	it("should not fill the area between removed tiny rectangles", async () => {
+		const { Fills } = await parseLines("100 600 5 5 re 300 400 5 5 re f");
+		assert.deepStrictEqual(Fills, []);
+	});
+
+	it("should close a curve back to the corner of a removed tiny rectangle", async () => {
+		const { HLines, VLines } = await parseLines("300 600 5 5 re 350 650 350 650 400 650 c 300 650 l h S");
+		assert.deepStrictEqual(HLines, [[300, 150, 100]]);
+		assert.deepStrictEqual(VLines, [[300, 150, 50]]);
+	});
+
+	it("should ignore the corner of a removed tiny rectangle when a move follows it", async () => {
+		const { HLines, VLines } = await parseLines("100 500 5 5 re 200 600 m 300 600 l S");
+		assert.deepStrictEqual(HLines, [[200, 200, 100]]);
+		assert.deepStrictEqual(VLines, []);
 	});
 });
